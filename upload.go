@@ -137,9 +137,28 @@ func (s *server) handleFetch(w http.ResponseWriter, r *http.Request) {
 	case strings.Contains(lower, "larger than max-filesize") || strings.Contains(lower, "file is larger than"):
 		fail(w, http.StatusRequestEntityTooLarge, "file too large", nil)
 	case err != nil || len(files) != 1:
-		fail(w, http.StatusBadGateway, "download failed", fmt.Errorf("host %s: %v, %d files: %s", u.Hostname(), err, len(files), tail(out)))
+		fail(w, http.StatusBadGateway, "download failed: "+fetchReason(out, err, len(files)), fmt.Errorf("host %s: %v, %d files: %s", u.Hostname(), err, len(files), tail(out)))
 	default:
 		s.store(w, files[0], files[0], "fetched")
+	}
+}
+
+// fetchReason tells the client why yt-dlp failed: its last ERROR: line, else a guess from the file count
+func fetchReason(out []byte, err error, files int) string {
+	lines := strings.Split(string(out), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if msg, ok := strings.CutPrefix(strings.TrimSpace(lines[i]), "ERROR: "); ok {
+			return msg[:min(len(msg), 300)]
+		}
+	}
+
+	switch {
+	case err != nil:
+		return err.Error()
+	case files == 0:
+		return "nothing downloaded (live stream?)"
+	default:
+		return fmt.Sprintf("expected 1 file, got %d", files)
 	}
 }
 
