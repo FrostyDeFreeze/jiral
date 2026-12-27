@@ -461,10 +461,20 @@ function createRowCard(file) {
 	return node
 }
 
+// a file keeps its place until Random is picked again, even after a rename
+const places = new Map()
+
+function place(file) {
+	const key = keptKey(file)
+	if (!places.has(key)) places.set(key, Math.random())
+	return places.get(key)
+}
+
 const SORTS = {
 	Newest: (a, b) => b.modified - a.modified,
 	Oldest: (a, b) => a.modified - b.modified,
-	Largest: (a, b) => b.size - a.size
+	Largest: (a, b) => b.size - a.size,
+	Random: (a, b) => place(a) - place(b)
 }
 
 const KINDS = ['All', 'Images', 'Videos', 'Other']
@@ -488,6 +498,7 @@ function drawFilters(chipBox, sortBox, list, order, setOrder) {
 		const option = el('button', { textContent: name })
 		option.setAttribute('aria-pressed', name === order)
 		option.onclick = () => {
+			if (name === 'Random') places.clear()
 			setOrder(name)
 			draw()
 			sortBox.querySelector('summary').focus()
