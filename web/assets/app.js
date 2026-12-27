@@ -285,6 +285,15 @@ function thumb(file, onSize = () => {}) {
 			if (!file.mime.startsWith('image/svg')) onSize(img.naturalWidth, img.naturalHeight)
 		}
 
+		// Safari shows HEIC itself, for other browsers the server converts it
+		if (/\.hei[cf]$/i.test(file.name)) {
+			img.onerror = () => {
+				img.onerror = noPreview
+				img.onload = null // the preview is smaller than the photo
+				img.src = '/api/thumbnail' + path(file)
+			}
+		}
+
 		img.dataset.src = path(file)
 		lazy.observe(img)
 		box.append(img)
