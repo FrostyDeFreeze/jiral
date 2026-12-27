@@ -1,85 +1,62 @@
 # Jiral
 
-Private file host for one user. Caddy serves uploaded files from disk as is. A
-small Go service takes uploads and URL fetches, deletes files and renders WebP
-thumbnails and Chatterino/FFZ link cards on request. Only the files are stored,
-with no database, index or thumbnail cache.
+A private file host for one person. Uploading needs a token, opening a file only needs the link. There is no database, just a folder with files.
 
-## Deploy
+Upload from the web page, ShareX, Chatterino or anything that can send a POST request. Jiral can also download a video or a file from a link with yt-dlp. Links posted in Chatterino get a card with an animated preview.
 
-Needs Go 1.25+, Caddy, `yt-dlp`, `ffmpeg` and `ffprobe` (7.1+ for HEIC). Without
-ffmpeg uploads still work, just without thumbnails.
+Caddy serves the files and the web page. A small Go service does the rest.
+
+## Install
+
+Needs Go 1.25+, Caddy, `yt-dlp` and `ffmpeg` (7.1+ for HEIC previews).
 
 ```bash
 git clone https://github.com/FrostyDeFreeze/jiral
 cd jiral
-cp config.example.json config.json
 go build -o jiral .
+cp config.example.json config.json
+```
+
+1. Set `baseUrl` and `apiToken` in `config.json`. `openssl rand -hex 32` makes a good token.
+2. Copy the site block from `examples/Caddyfile` into your Caddy config, change the domain and reload Caddy.
+3. Start the service:
+
+```bash
 cp examples/jiral.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now jiral
 ```
 
-Then add `examples/Caddyfile` to the Caddy config with your domain and reload
-Caddy. Caddy reads `data/files` itself, so under `/root` it has to run as root
-(`systemctl show caddy -p User`). Otherwise move `dataDir` out of `/root`.
-
-Logs: `journalctl -u jiral -f`.
+Both example files expect the project in `/root/projects/jiral`, so change the paths if yours is elsewhere. Caddy must be able to read `web` and `data/files`. Under `/root` that means running Caddy as root.
 
 ## Config
 
-`config.json` in the working directory. Unknown fields are an error.
+| Field           | Default          | What it does                                                     |
+| --------------- | ---------------- | ---------------------------------------------------------------- |
+| `addr`          | `127.0.0.1:7000` | Address the Go service listens on                                |
+| `baseUrl`       | `http://<addr>`  | Public address used in links                                     |
+| `apiToken`      | required         | Password for the page and the API. A new one breaks delete links |
+| `dataDir`       | `./data`         | Where files are kept                                             |
+| `nameLength`    | `3`              | Length of generated names, from 1 to 32                          |
+| `maxFileSizeMB` | `256`            | Size limit for uploads and downloads                             |
 
-```json
-{
-	"addr": "127.0.0.1:7000",
-	"baseUrl": "https://files.example.com",
-	"apiToken": "super-secret-token",
-	"dataDir": "./data",
-	"nameLength": 3,
-	"maxFileSizeMB": 256
-}
-```
+## API
 
-| Field           | Default          | Meaning                            |
-| --------------- | ---------------- | ---------------------------------- |
-| `addr`          | `127.0.0.1:7000` | Go listen address                  |
-| `baseUrl`       | `http://<addr>`  | public URL in returned links       |
-| `apiToken`      | required         | API token, also signs delete links |
-| `dataDir`       | `./data`         | holds `files/` and `tmp/`          |
-| `nameLength`    | `3`              | generated name length, 1 to 32     |
-| `maxFileSizeMB` | `256`            | upload and fetch limit in MiB      |
+| Request                         | What it does                                      |
+| ------------------------------- | ------------------------------------------------- |
+| `POST /api/upload`              | Uploads the multipart field `file`                |
+| `POST /api/fetch`               | Downloads `{"url": "..."}` with yt-dlp            |
+| `GET /api/files`                | Lists all files, newest first                     |
+| `POST /api/rename/{name}`       | Renames to `{"name": "new"}`, keeps the extension |
+| `DELETE /api/delete/{name}`     | Deletes a file                                    |
+| `GET /api/delete/{name}/{code}` | Deletes a file by its `deleteUrl`, no token       |
+| `GET /api/thumbnail/{name}`     | WebP preview of an image or video, no token       |
 
-Changing `apiToken` breaks every delete link issued so far.
-
-## Paths
-
-| Request                              | Served by | Result                                 |
-| ------------------------------------ | --------- | -------------------------------------- |
-| `POST /api/upload`, multipart `file` | Go, token | `201` with the JSON below              |
-| `POST /api/fetch`, `{"url": "..."}`  | Go, token | yt-dlp download, `201` with the JSON   |
-| `DELETE /api/delete/{name}`          | Go, token | `204`                                  |
-| `GET /api/delete/{name}/{code}`      | Go        | deletes the file, this is `deleteUrl`  |
-| `GET /api/thumbnail/{name}`          | Go        | WebP for images and videos, else `404` |
-| `GET /{name}` from Chatterino/FFZ    | Go        | image or `og:` card, see below         |
-| `GET /{name}`                        | Caddy     | the file                               |
-
-Chatterino/FFZ get an HTML card with `og:` tags (name, size, thumbnail) for
-every file. Add `?raw` to an image link to give them the image instead, for
-example in another site's `og:image`: PNG, JPEG, GIF and WebP up to 4 MB as is
-(Chatterino's own limit), other images as the WebP thumbnail. Everyone else gets
-the file from Caddy, with or without `?raw`.
-
-Token routes need `Authorization: Bearer <apiToken>`. Errors come back as
-`{"error": "..."}`.
+Send the token in a header:
 
 ```bash
-curl -H "Authorization: Bearer $TOKEN" -F file=@pic.png https://files.example.com/api/upload
-curl -H "Authorization: Bearer $TOKEN" -d '{"url":"https://clips.twitch.tv/..."}' https://files.example.com/api/fetch
-curl -H "Authorization: Bearer $TOKEN" -X DELETE https://files.example.com/api/delete/Ab3.png
+curl -H "Authorization: Bearer $TOKEN" -F file=@cat.png https://files.example.com/api/upload
 ```
-
-Upload and fetch return:
 
 ```json
 {
@@ -88,22 +65,25 @@ Upload and fetch return:
 	"thumbnailUrl": "https://files.example.com/api/thumbnail/Ab3.png",
 	"deleteUrl": "https://files.example.com/api/delete/Ab3.png/xxxxxxxxxx",
 	"mime": "image/png",
-	"size": 12345
+	"size": 12345,
+	"modified": 1764590000000
 }
 ```
 
-The extension comes from the uploaded file name, or from the content if the
-name has none. To rename a file, `mv` it inside `data/files`; the new name gets
-a new delete link.
+Errors look like `{"error": "..."}`. After a rename the old link and the old `deleteUrl` stop working.
 
-## Chatterino
+## ShareX and Chatterino
+
+For ShareX, put your domain and token into `examples/sharex.sxcu` and import it.
+
+For Chatterino, fill in the image uploader settings:
 
 ```text
 Request URL: https://files.example.com/api/upload
 Form field: file
-Extra headers: Authorization: Bearer super-secret-token
+Extra headers: Authorization: Bearer <apiToken>
 Image link: {url}
 Deletion link: {deleteUrl}
 ```
 
-For ShareX, import `examples/sharex.sxcu` after setting the URL and token.
+Chatterino shows a card for every Jiral link. To use an image as `og:image` on another site, add `?raw` to its link: `https://files.example.com/Ab3.png?raw`.
