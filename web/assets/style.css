@@ -161,12 +161,24 @@ svg {
 	padding: 16px;
 }
 .gate form {
+	position: relative;
 	width: min(440px, 100%);
 	padding: 40px;
 	background: var(--card);
 	border: 1px solid var(--line);
 	border-radius: var(--r-big);
 	text-align: center;
+}
+.gate .icon {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	width: 44px;
+	height: 44px;
+}
+.gate .icon svg {
+	width: 22px;
+	height: 22px;
 }
 .gate .logo {
 	font-size: 48px;
