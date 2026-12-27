@@ -106,6 +106,8 @@ func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/upload", s.auth(s.handleUpload))
 	mux.HandleFunc("POST /api/fetch", s.auth(s.handleFetch))
+	mux.HandleFunc("GET /api/files", s.auth(s.handleList))
+	mux.HandleFunc("POST /api/rename/{name}", s.auth(s.handleRename))
 	mux.HandleFunc("GET /api/delete/{name}/{code}", s.handleDeleteLink)
 	mux.HandleFunc("DELETE /api/delete/{name}", s.auth(s.handleAPIDelete))
 	mux.HandleFunc("GET /api/thumbnail/{name}", s.handleThumbnail)

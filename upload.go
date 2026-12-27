@@ -160,22 +160,13 @@ func (s *server) store(w http.ResponseWriter, path, originalName, event string) 
 		return
 	}
 
-	// contentType goes by extension
-	p := path + "." + ext
-	if err := os.Rename(path, p); err != nil {
-		fail(w, http.StatusInternalServerError, "file save failed", err)
-		return
-	}
-	defer os.Remove(p)
-
 	// CreateTemp makes 0600, but Caddy runs as another user and must read the file
-	if err := os.Chmod(p, 0o644); err != nil {
+	if err := os.Chmod(path, 0o644); err != nil {
 		fail(w, http.StatusInternalServerError, "file save failed", err)
 		return
 	}
 
-	ct := contentType(p)
-	fi, err := os.Stat(p)
+	fi, err := os.Stat(path)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "file save failed", err)
 		return
@@ -186,21 +177,20 @@ func (s *server) store(w http.ResponseWriter, path, originalName, event string) 
 		return
 	}
 
-	name, err := s.publish(p, ext)
+	name, err := s.publish(path, ext)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "file save failed", err)
 		return
 	}
 
-	slog.Info(event, "name", name, "mime", ct, "size", fi.Size())
-	writeJSON(w, http.StatusCreated, fileInfo{
-		Name:         name,
-		URL:          s.BaseURL + "/" + name,
-		ThumbnailURL: s.thumbnailURL(name),
-		DeleteURL:    s.BaseURL + "/api/delete/" + name + "/" + s.deleteCode(name),
-		MIME:         ct,
-		Size:         fi.Size(),
-	})
+	f, err := s.describe(name)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "file save failed", err)
+		return
+	}
+
+	slog.Info(event, "name", name, "mime", f.MIME, "size", f.Size)
+	writeJSON(w, http.StatusCreated, f)
 }
 
 // pickExt keeps a sane extension from the original name, otherwise sniffs the content
