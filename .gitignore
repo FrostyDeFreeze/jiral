@@ -1,8 +1,7 @@
-.gocache/
+.codegraph/
+
 *.exe
 /jiral
-*.test
-coverage.out
 
 data
 config.json
