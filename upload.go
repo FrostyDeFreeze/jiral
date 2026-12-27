@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
-	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,15 +22,6 @@ import (
 )
 
 var extPattern = regexp.MustCompile(`^[a-z0-9]{1,10}$`)
-
-type fileInfo struct {
-	Name         string `json:"name"`
-	URL          string `json:"url"`
-	ThumbnailURL string `json:"thumbnailUrl"`
-	DeleteURL    string `json:"deleteUrl"`
-	MIME         string `json:"mime"`
-	Size         int64  `json:"size"`
-}
 
 func (s *server) handleUpload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, s.maxSize+1<<20) // 1 MiB for multipart headers
@@ -231,24 +221,6 @@ func pickExt(path, originalName string) (string, error) {
 	}
 
 	return ext, nil
-}
-
-// contentType matches what http.ServeContent sends: by extension, else by the first 512 bytes
-func contentType(path string) string {
-	if ct := mime.TypeByExtension(filepath.Ext(path)); ct != "" {
-		return ct
-	}
-
-	f, err := os.Open(path)
-	if err != nil {
-		return "application/octet-stream"
-	}
-	defer f.Close()
-
-	buf := make([]byte, 512)
-	n, _ := io.ReadFull(f, buf)
-
-	return http.DetectContentType(buf[:n])
 }
 
 // publish hard-links the file under a free random name; Link fails on an existing name, so no lock is needed

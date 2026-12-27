@@ -1,10 +1,7 @@
 package main
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -128,71 +125,6 @@ func (s *server) auth(next http.HandlerFunc) http.HandlerFunc {
 
 		next(w, r)
 	}
-}
-
-// exists accepts only a plain file directly inside files/
-func (s *server) exists(name string) bool {
-	if name == "" || name[0] == '.' || strings.ContainsAny(name, `/\`) {
-		return false
-	}
-
-	fi, err := os.Stat(filepath.Join(s.files, name))
-	return err == nil && fi.Mode().IsRegular()
-}
-
-// handleDeleteLink is a GET so Chatterino and ShareX can open it in a browser
-func (s *server) handleDeleteLink(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	if !s.exists(name) {
-		fail(w, http.StatusNotFound, "not found", nil)
-		return
-	}
-
-	if !hmac.Equal([]byte(r.PathValue("code")), []byte(s.deleteCode(name))) {
-		fail(w, http.StatusForbidden, "invalid delete code", nil)
-		return
-	}
-
-	if err := s.remove(name, "link"); err != nil {
-		fail(w, http.StatusInternalServerError, "delete failed", err)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprintf(w, "Deleted %s\n", name)
-}
-
-func (s *server) handleAPIDelete(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	if !s.exists(name) {
-		fail(w, http.StatusNotFound, "not found", nil)
-		return
-	}
-
-	if err := s.remove(name, "api"); err != nil {
-		fail(w, http.StatusInternalServerError, "delete failed", err)
-		return
-	}
-
-	w.WriteHeader(http.StatusNoContent)
-}
-
-func (s *server) remove(name, source string) error {
-	if err := os.Remove(filepath.Join(s.files, name)); err != nil {
-		return err
-	}
-
-	slog.Info("deleted", "name", name, "source", source)
-
-	return nil
-}
-
-// deleteCode is stateless: a renamed file gets a new code, a new apiToken voids all codes
-func (s *server) deleteCode(name string) string {
-	mac := hmac.New(sha256.New, []byte(s.APIToken))
-	mac.Write([]byte(name))
-
-	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))[:10]
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {
