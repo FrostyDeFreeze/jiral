@@ -1,6 +1,7 @@
 'use strict'
 
 const TOKEN_KEY = 'jiral_token'
+const KEPT_KEY = 'jiral_kept'
 const RECENT = 6
 
 // Lucide, ISC license, https://lucide.dev
@@ -15,6 +16,7 @@ const ICONS = {
 	trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
 	out: '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
 	check: '<path d="M20 6 9 17l-5-5"/>',
+	undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
 	x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 	eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
 	audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
@@ -72,6 +74,11 @@ function humanSize(bytes) {
 	}
 
 	return `${i < 2 ? Math.round(bytes) : Number(bytes.toFixed(1))} ${units[i]}`
+}
+
+function summary(list) {
+	const total = list.reduce((sum, file) => sum + file.size, 0)
+	return `${list.length} ${list.length === 1 ? 'file' : 'files'}, ${humanSize(total)}`
 }
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
@@ -311,6 +318,18 @@ function thumb(file, onSize = () => {}) {
 	return box
 }
 
+async function deleteFile(file) {
+	try {
+		await api('DELETE', '/api/delete/' + encodeURIComponent(file.name))
+	} catch (err) {
+		if (err.status !== 404) throw err
+	}
+
+	files = files.filter(other => other.name !== file.name)
+	rows.get(file.name)?.remove()
+	rows.delete(file.name)
+}
+
 const cards = new WeakMap()
 const rows = new Map() // file name -> its finished row on Upload or Fetch
 
@@ -360,18 +379,13 @@ function createCard(file, inQueue = false) {
 		yes.onclick = async () => {
 			yes.disabled = true
 			try {
-				await api('DELETE', '/api/delete/' + encodeURIComponent(file.name))
+				await deleteFile(file)
 			} catch (err) {
-				if (err.status !== 404) {
-					box.remove()
-					toast(err.message, 'x')
-					return
-				}
+				box.remove()
+				toast(err.message, 'x')
+				return
 			}
 
-			files = files.filter(other => other.name !== file.name)
-			rows.get(file.name)?.remove()
-			rows.delete(file.name)
 			draw()
 			toast('Deleted ' + file.name)
 		}
@@ -440,6 +454,9 @@ const SORTS = {
 	Largest: (a, b) => b.size - a.size
 }
 
+// what Files shows and what Clean up goes through
+const filtered = () => files.filter(file => filter === 'All' || kind(file) === filter).sort(SORTS[sort])
+
 // leaves an unchanged list alone, so a refresh doesn't take focus away from a rename
 function fill(list, nodes) {
 	if (nodes.length !== list.children.length || nodes.some((node, i) => node !== list.children[i])) list.replaceChildren(...nodes)
@@ -447,11 +464,16 @@ function fill(list, nodes) {
 
 // a card lives in one place, so only the visible grid is filled
 function draw() {
-	const total = files.reduce((sum, file) => sum + file.size, 0)
-	$('used').textContent = loaded ? `${files.length} ${files.length === 1 ? 'file' : 'files'}, ${humanSize(total)}` : ''
+	$('used').textContent = loaded ? summary(files) : ''
 	$('limit').textContent = maxSize < Infinity ? `Up to ${humanSize(maxSize)} each` : ''
-	$('recent').hidden = tab === 'files' || !files.length
+	$('recent').hidden = tab === 'files' || tab === 'clean' || !files.length
+	$('clean-up').hidden = !loaded || !files.length
 	for (const row of rows.values()) row.updateMeta()
+
+	if (tab === 'clean') {
+		drawClean()
+		return
+	}
 
 	if (tab !== 'files') {
 		fill($('recent-grid'), [...files].sort(SORTS.Newest).slice(0, RECENT).map(card))
@@ -489,15 +511,17 @@ function draw() {
 
 	$('chips').replaceChildren(...chips)
 	$('sort').replaceChildren(el('details', {}, el('summary', { textContent: sort, title: 'Sort' }), el('div', {}, ...options)))
-	fill($('files-grid'), [...groups[filter]].sort(SORTS[sort]).map(card))
+	fill($('files-grid'), filtered().map(card))
 	if (loaded && !files.length) $('files-grid').append(el('li', { className: 'empty', textContent: 'No files yet' }))
 }
 
 function show(next) {
 	tab = next
-	for (const id of ['upload', 'fetch', 'files']) $(id).hidden = id !== tab
+	for (const id of ['upload', 'fetch', 'files', 'clean']) $(id).hidden = id !== tab
+	if (tab !== 'clean') $('deck').replaceChildren() // stops the video
+
 	for (const button of document.querySelectorAll('[data-tab]')) {
-		if (button.dataset.tab === tab) button.setAttribute('aria-current', 'page')
+		if (button.dataset.tab === (tab === 'clean' ? 'files' : tab)) button.setAttribute('aria-current', 'page')
 		else button.removeAttribute('aria-current')
 	}
 
@@ -530,6 +554,254 @@ $('view-all').onclick = () => {
 	show('files')
 	refresh()
 }
+
+/* clean up */
+
+let kept = new Set(JSON.parse(localStorage.getItem(KEPT_KEY) || '[]'))
+const marked = new Set() // files to delete, nothing is deleted before the review
+let swiped = [] // for undo
+let reviewing = false
+let deleting = false
+
+// a rename changes neither, so a renamed file stays kept
+const keptKey = file => `${file.modified}-${file.size}`
+const isKept = file => kept.has(keptKey(file))
+
+function setKept(file, value) {
+	if (value) kept.add(keptKey(file))
+	else kept.delete(keptKey(file))
+	localStorage.setItem(KEPT_KEY, JSON.stringify([...kept]))
+}
+
+function drawClean() {
+	const list = filtered()
+	const queue = list.filter(file => !marked.has(file) && !isKept(file))
+	const doomed = files.filter(file => marked.has(file))
+	const again = list.filter(file => !marked.has(file) && isKept(file))
+	const review = reviewing || !queue.length
+	swiped = swiped.filter(file => files.includes(file))
+
+	const left = queue.length ? `${queue.length} left` : 'Nothing left'
+	$('clean-title').textContent = doomed.length ? `${left}, ${doomed.length} to delete` : left
+	$('clean-toggle').textContent = review ? 'Keep going' : 'Done'
+	$('clean-toggle').hidden = !queue.length
+
+	$('review').hidden = !review
+	$('delete-marked').hidden = !doomed.length
+	$('delete-marked').disabled = deleting
+	$('delete-marked').textContent = `Delete ${summary(doomed)}`
+	$('forget-kept').hidden = !again.length
+	$('forget-kept').textContent = `Go through ${again.length} kept again`
+
+	$('deck').hidden = review
+	$('swipe-buttons').hidden = review
+	$('swipe-undo').disabled = !swiped.length
+	$('review-undo').hidden = !swiped.length
+
+	drawDeck(review ? [] : queue.slice(0, 2))
+
+	const shown = new Map([...$('marked-grid').children].map(node => [node.file, node]))
+	fill($('marked-grid'), review ? doomed.map(file => shown.get(file) || createMarkedCard(file)) : [])
+}
+
+// the next card waits under the top one, so its preview is loaded by the time it is needed
+function drawDeck(next) {
+	const nodes = [...$('deck').children]
+	for (const node of nodes) if (node.file && !next.includes(node.file)) node.remove()
+
+	next.forEach((file, i) => {
+		let node = nodes.find(other => other.file === file)
+		if (!node) {
+			node = createSwipeCard(file)
+			$('deck').append(node)
+		}
+
+		node.classList.toggle('current', i === 0)
+		node.inert = i > 0
+
+		const video = node.querySelector('video')
+		if (video && i === 0) {
+			video.autoplay = true // for a video that has no src yet
+			if (video.src) video.play().catch(() => {})
+		} else if (video) {
+			video.autoplay = false
+			video.pause()
+		}
+	})
+}
+
+function describeCard(file) {
+	const resolution = el('span', { className: 'resolution' })
+	const box = thumb(file, (width, height) => (resolution.textContent = `${width}x${height}`))
+	const name = el('div', { className: 'name' }, el('span', { textContent: file.name }), resolution)
+	const meta = el('div', { className: 'meta', textContent: `${humanSize(file.size)} · ${ago(file.modified)}` })
+
+	return { picture: el('div', { className: 'picture' }, box), info: el('div', { className: 'info' }, name, meta) }
+}
+
+function createMarkedCard(file) {
+	const { picture, info } = describeCard(file)
+	const keep = el('button', { className: 'main', ariaLabel: 'Keep ' + file.name }, icon('undo'), 'Keep')
+	keep.onclick = () => {
+		marked.delete(file)
+		setKept(file, true)
+		draw()
+	}
+
+	info.append(el('div', { className: 'actions' }, keep))
+
+	return el('li', { className: 'card', file }, picture, info)
+}
+
+function createSwipeCard(file) {
+	const { picture, info } = describeCard(file)
+	const stamps = [el('b', { className: 'stamp delete', textContent: 'Delete' }), el('b', { className: 'stamp keep', textContent: 'Keep' })]
+	const node = el('div', { className: 'card swipe', file }, picture, info, ...stamps)
+	let start = null
+	let dragged = false
+	let dx = 0
+
+	const box = picture.firstChild
+	box.onmouseenter = null
+	box.onmouseleave = null
+	node.ondragstart = e => e.preventDefault()
+
+	node.onpointerdown = e => {
+		if (e.button || !e.isPrimary) return
+		start = { x: e.clientX, time: e.timeStamp }
+		dragged = false
+		dx = 0
+	}
+
+	node.onpointermove = e => {
+		if (!e.buttons) start = null
+		if (!start || !e.isPrimary) return
+
+		dx = e.clientX - start.x
+		if (!dragged && Math.abs(dx) < 8) return
+
+		dragged = true
+		node.setPointerCapture(e.pointerId)
+		node.classList.add('dragging')
+		node.style.setProperty('--x', dx)
+	}
+
+	function release(e, cancelled) {
+		if (!start || !e.isPrimary) return
+
+		const distance = Math.abs(dx)
+		const flick = distance > 30 && distance / (e.timeStamp - start.time) > 0.5
+		start = null
+		node.classList.remove('dragging')
+
+		if (dragged && !cancelled && (distance > 100 || flick)) swipe(dx > 0)
+		else node.style.setProperty('--x', 0)
+	}
+
+	node.onpointerup = e => release(e, false)
+	node.onpointercancel = e => release(e, true)
+
+	// the end of a drag is not a click on the preview, a key press has no detail
+	const ignoreDrag = e => dragged && e.detail && e.preventDefault()
+	node.addEventListener('click', ignoreDrag, true)
+
+	return node
+}
+
+function swipe(keep) {
+	const node = $('deck').querySelector('.current')
+	if (!node) return
+
+	const { file } = node
+	if (keep) setKept(file, true)
+	else marked.add(file)
+	swiped.push(file)
+
+	const side = keep ? 1 : -1
+	const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+	node.file = null
+	node.inert = true
+	node.classList.replace('current', 'gone')
+	node.style.setProperty('--x', side * 100)
+	node.animate({ transform: `translateX(${side * 120}%) rotate(${side * 15}deg)`, opacity: 0 }, { duration: still ? 0 : 250, easing: 'ease-out' }).onfinish = () => node.remove()
+
+	draw()
+}
+
+function undo() {
+	const file = swiped.pop()
+	if (!file) return
+
+	marked.delete(file)
+	setKept(file, false)
+	reviewing = false
+	draw()
+}
+
+$('clean-up').onclick = () => {
+	// forget the files that are gone
+	kept = new Set(files.map(keptKey).filter(key => kept.has(key)))
+	swiped = []
+	reviewing = false
+	show('clean')
+}
+
+$('clean-toggle').onclick = () => {
+	reviewing = !reviewing
+	draw()
+}
+
+$('forget-kept').onclick = () => {
+	for (const file of filtered()) if (!marked.has(file)) setKept(file, false)
+	swiped = []
+	reviewing = false
+	draw()
+}
+
+$('delete-marked').onclick = async () => {
+	const deleted = []
+	deleting = true
+	draw()
+
+	try {
+		await load() // a name may belong to another file by now
+
+		for (const file of files.filter(file => marked.has(file))) {
+			if (!marked.has(file)) continue // kept while the others were being deleted
+			await deleteFile(file)
+			marked.delete(file)
+			deleted.push(file)
+			draw()
+		}
+
+		toast('Deleted ' + summary(deleted))
+		if (tab === 'clean') show('files')
+	} catch (err) {
+		toast(err.message, 'x')
+	} finally {
+		deleting = false
+		draw()
+	}
+}
+
+$('swipe-delete').onclick = () => swipe(false)
+$('swipe-keep').onclick = () => swipe(true)
+$('swipe-undo').onclick = undo
+$('review-undo').onclick = undo
+
+addEventListener('keydown', e => {
+	if (tab !== 'clean' || !signedIn() || e.repeat || e.altKey || e.shiftKey) return
+
+	if (e.ctrlKey || e.metaKey) {
+		if (e.code !== 'KeyZ') return
+		e.preventDefault()
+		undo()
+	} else if (e.key === 'ArrowLeft') {
+		swipe(false)
+	} else if (e.key === 'ArrowRight') {
+		swipe(true)
+	}
+})
 
 /* queue */
 

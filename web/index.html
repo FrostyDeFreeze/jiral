@@ -76,8 +76,30 @@
 
 				<section id="files" hidden>
 					<div class="chips" id="chips"></div>
-					<div class="sort" id="sort"></div>
+					<div class="bar">
+						<div class="sort" id="sort"></div>
+						<button id="clean-up">Clean up</button>
+					</div>
 					<ul class="grid" id="files-grid"></ul>
+				</section>
+
+				<section id="clean" hidden>
+					<div class="head">
+						<h2 id="clean-title" role="status"></h2>
+						<button id="clean-toggle"></button>
+					</div>
+					<div class="review" id="review">
+						<button class="btn" id="delete-marked"></button>
+						<button class="btn gray" id="forget-kept"></button>
+						<button class="btn gray" id="review-undo" data-icon="undo">Undo</button>
+					</div>
+					<div class="deck" id="deck"></div>
+					<div class="swipe-buttons" id="swipe-buttons">
+						<button class="btn gray" id="swipe-delete" title="Left arrow" data-icon="trash">Delete</button>
+						<button class="btn gray" id="swipe-undo" title="Undo, Ctrl+Z" aria-label="Undo" data-icon="undo"></button>
+						<button class="btn" id="swipe-keep" title="Right arrow" data-icon="check">Keep</button>
+					</div>
+					<ul class="grid" id="marked-grid"></ul>
 				</section>
 			</main>
 		</div>

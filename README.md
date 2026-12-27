@@ -4,6 +4,8 @@ A private file host for one person. Uploading needs a token, opening a file only
 
 Upload from the web page, ShareX, Chatterino or anything that can send a POST request. Jiral can also download a video or a file from a link with yt-dlp. Links posted in Chatterino get a card with an animated preview.
 
+To clear out old files, press Clean up in Files and swipe: left to delete, right to keep. Nothing is deleted until you confirm the list at the end.
+
 Caddy serves the files and the web page. A small Go service does the rest.
 
 ## Install

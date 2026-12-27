@@ -525,11 +525,13 @@ progress::-moz-progress-bar {
 	font-weight: 700;
 	letter-spacing: -0.01em;
 }
-.head button {
+.head button,
+.bar > button {
 	color: var(--orange);
 	font-weight: 600;
 }
-.head button:hover {
+.head button:hover,
+.bar > button:hover {
 	color: var(--orange-hover);
 }
 
@@ -563,6 +565,11 @@ progress::-moz-progress-bar {
 }
 .chip[aria-pressed='true'] i {
 	color: #000;
+}
+.bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
 }
 .sort {
 	display: flex;
@@ -816,6 +823,106 @@ progress::-moz-progress-bar {
 .confirm div {
 	display: flex;
 	gap: 8px;
+}
+
+/* clean up */
+#clean {
+	margin: 0 calc(-1 * var(--side)) -64px; /* the deck fills the screen without scrolling */
+	padding: 0 var(--side);
+	overflow-x: clip; /* a card flies off the page */
+}
+#clean .head {
+	margin-top: 0;
+	font-variant-numeric: tabular-nums;
+}
+.review {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 20px;
+}
+.deck {
+	position: relative;
+	max-width: 560px;
+	height: calc(100dvh - 240px);
+	min-height: 260px;
+	margin: 0 auto;
+}
+.swipe {
+	--x: 0;
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	transform: scale(0.95);
+	transition: transform 0.2s;
+	touch-action: pan-y;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+.swipe.current,
+.swipe.gone {
+	z-index: 1;
+	transform: translateX(calc(var(--x) * 1px)) rotate(calc(var(--x) * 0.03deg));
+}
+.swipe.gone {
+	z-index: 2;
+}
+.swipe.dragging {
+	transition: none;
+	cursor: grabbing;
+}
+.swipe .picture {
+	flex: 1;
+	min-height: 0;
+}
+.swipe .thumb {
+	height: 100%;
+	aspect-ratio: auto;
+}
+.swipe .thumb img,
+.swipe .thumb video {
+	object-fit: contain;
+}
+.swipe .info {
+	padding-bottom: 14px;
+}
+#clean .name span:first-child {
+	margin-left: 0;
+	overflow: hidden;
+	color: var(--text);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.stamp {
+	position: absolute;
+	top: 20px;
+	padding: 6px 14px;
+	border-radius: var(--r);
+	font-size: 20px;
+	pointer-events: none;
+}
+.stamp.keep {
+	left: 20px;
+	background: var(--orange);
+	color: #000;
+	opacity: calc(var(--x) / 100);
+}
+.stamp.delete {
+	right: 20px;
+	background: var(--text);
+	color: #000;
+	opacity: calc(var(--x) / -100);
+}
+.swipe-buttons {
+	display: flex;
+	justify-content: center;
+	gap: 8px;
+	margin: 16px 0;
+}
+.swipe-buttons #swipe-undo {
+	padding: 0 14px;
 }
 
 .toast {
