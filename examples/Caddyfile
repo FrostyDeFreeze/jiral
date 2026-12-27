@@ -1,27 +1,41 @@
-# jiral behind Caddy. data/files must be readable by the Caddy user: fine under
-# /root when Caddy runs as root, otherwise move dataDir out of /root.
+# jiral behind Caddy. web/ and data/files must be readable by the Caddy user:
+# fine under /root when Caddy runs as root, otherwise keep the project elsewhere
 files.example.com {
-	# favicon.ico from the repo, for the browser tab of every file
-	handle /favicon.ico {
-		root * /root/projects/jiral
+	# the upload page, its assets and the favicon, from web/ in the repo; file
+	# names always have an extension, so these paths never hide a file
+	@web path / /assets/* /favicon.ico
+	handle @web {
+		root * /root/projects/jiral/web
+		# browsers check for a new version on every visit
+		header Cache-Control no-cache
 		file_server
 	}
 
-	# Go: upload, fetch, delete, thumbnails
+	# Go: upload, fetch, list, rename, delete, thumbnails
 	handle /api/* {
 		reverse_proxy 127.0.0.1:7000
 	}
 
 	# Go: link card for Chatterino and FFZ instead of the file
-	@og header_regexp User-Agent ^chatterino-api-cache/|FFZBot/
+	@og {
+		header_regexp User-Agent ^chatterino-api-cache/|FFZBot/
+		not path / /assets/* /favicon.ico
+	}
 	handle @og {
 		header Cache-Control no-cache
 		reverse_proxy 127.0.0.1:7000
 	}
 
-	# the files themselves, as is
+	# the files themselves, as is. An uploaded HTML or SVG page runs in a
+	# sandbox, its own origin, so its scripts can't read the token the upload
+	# page keeps in localStorage. Types that can't run scripts are left out:
+	# the sandbox breaks the browser's own video player and PDF viewer
 	handle {
 		root * /root/projects/jiral/data/files
+		@sandbox not path *.pdf *.png *.jpg *.jpeg *.gif *.webp *.avif *.heic *.mp4 *.webm *.mov *.mkv *.mp3 *.m4a *.ogg *.wav *.flac
+		# without it a browser runs HTML hidden behind an extension Caddy doesn't know
+		header X-Content-Type-Options nosniff
+		header @sandbox Content-Security-Policy "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads"
 		file_server
 	}
 }

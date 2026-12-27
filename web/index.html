@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="color-scheme" content="dark" />
+		<meta name="theme-color" content="#0b0b0b" />
+		<title>Jiral</title>
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content="Jiral" />
+		<meta property="og:description" content="We all love ⚫🟠" />
+		<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+		<link rel="preload" href="/assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="stylesheet" href="/assets/style.css" />
+		<script src="/assets/app.js" defer></script>
+	</head>
+	<body>
+		<section class="gate" id="gate" hidden>
+			<form id="login">
+				<div class="logo" role="img" aria-label="Jiral">Ji<b>ral</b></div>
+				<h1>This is a private uploader</h1>
+				<p>Enter the token to get in.</p>
+				<div class="secret">
+					<input id="token" type="password" placeholder="Token" aria-label="Token" autocomplete="current-password" required />
+					<button type="button" id="peek" aria-label="Show token" aria-pressed="false" data-icon="eye"></button>
+				</div>
+				<button class="btn" id="enter">I have the token, enter</button>
+				<p class="bad" id="login-error" role="alert"></p>
+			</form>
+		</section>
+
+		<div id="app" hidden>
+			<header>
+				<div class="wrap top">
+					<button class="logo" data-tab="upload" aria-label="Jiral, go to Upload">Ji<b>ral</b></button>
+					<nav>
+						<button data-tab="upload" data-icon="cloud">Upload</button>
+						<button data-tab="fetch" data-icon="link">Fetch</button>
+						<button data-tab="files" data-icon="grid">Files</button>
+					</nav>
+					<div class="used" id="used"></div>
+					<button class="sign-out" id="sign-out" aria-label="Sign out" data-icon="out"><span>Sign out</span></button>
+				</div>
+			</header>
+
+			<main class="wrap">
+				<section id="upload">
+					<button class="drop" id="drop" data-icon="cloud">
+						<strong><span class="mouse">Drag and drop files here</span><span class="touch">Tap to choose files</span></strong>
+						<span class="mouse">or click to choose, or paste with <kbd>Ctrl</kbd> <kbd>V</kbd></span>
+						<small id="limit"></small>
+					</button>
+					<input type="file" id="picker" multiple hidden />
+					<ul class="queue" id="upload-queue"></ul>
+				</section>
+
+				<section id="fetch" hidden>
+					<form class="fetch" id="fetch-form">
+						<h1>Save a video or file from a link</h1>
+						<p>Anything yt-dlp can open, or a direct link to a file</p>
+						<div class="search" data-icon="link">
+							<input id="link" type="url" placeholder="Paste a link" aria-label="Link" autocomplete="off" required />
+							<button class="btn">Fetch</button>
+						</div>
+					</form>
+					<ul class="queue" id="fetch-queue"></ul>
+				</section>
+
+				<section id="recent">
+					<div class="head">
+						<h2>Recently added</h2>
+						<button id="view-all">View all</button>
+					</div>
+					<ul class="grid row" id="recent-grid"></ul>
+				</section>
+
+				<section id="files" hidden>
+					<div class="chips" id="chips"></div>
+					<div class="sort" id="sort"></div>
+					<ul class="grid" id="files-grid"></ul>
+				</section>
+			</main>
+		</div>
+
+		<div class="over" id="over" data-icon="cloud" hidden>Drop to upload</div>
+		<div class="toast" id="toast" role="status" hidden></div>
+	</body>
+</html>
