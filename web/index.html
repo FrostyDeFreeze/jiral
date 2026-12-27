@@ -85,8 +85,15 @@
 
 				<section id="clean" hidden>
 					<div class="head">
-						<h2 id="clean-title" role="status"></h2>
+						<div>
+							<h2 id="clean-title" role="status"></h2>
+							<p id="clean-marked"></p>
+						</div>
 						<button id="clean-toggle"></button>
+					</div>
+					<div class="filters">
+						<div class="chips" id="clean-chips"></div>
+						<div class="sort" id="clean-sort"></div>
 					</div>
 					<div class="review" id="review">
 						<button class="btn" id="delete-marked"></button>
@@ -97,6 +104,7 @@
 					<div class="swipe-buttons" id="swipe-buttons">
 						<button class="btn gray" id="swipe-delete" title="Left arrow" data-icon="trash">Delete</button>
 						<button class="btn gray" id="swipe-undo" title="Undo, Ctrl+Z" aria-label="Undo" data-icon="undo"></button>
+						<button class="btn gray" id="swipe-later" title="Up arrow" data-icon="up">Later</button>
 						<button class="btn" id="swipe-keep" title="Right arrow" data-icon="check">Keep</button>
 					</div>
 					<ul class="grid" id="marked-grid"></ul>

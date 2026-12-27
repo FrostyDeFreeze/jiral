@@ -2,6 +2,7 @@
 
 const TOKEN_KEY = 'jiral_token'
 const KEPT_KEY = 'jiral_kept'
+const MARKED_KEY = 'jiral_marked'
 const RECENT = 6
 
 // Lucide, ISC license, https://lucide.dev
@@ -16,6 +17,9 @@ const ICONS = {
 	trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
 	out: '<path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>',
 	check: '<path d="M20 6 9 17l-5-5"/>',
+	up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+	sound: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>',
+	muted: '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/>',
 	undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
 	x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
 	eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
@@ -463,8 +467,38 @@ const SORTS = {
 	Largest: (a, b) => b.size - a.size
 }
 
-// what Files shows and what Clean up goes through
-const filtered = () => files.filter(file => filter === 'All' || kind(file) === filter).sort(SORTS[sort])
+const KINDS = ['All', 'Images', 'Videos', 'Other']
+const ofKind = (list, name) => list.filter(file => name === 'All' || kind(file) === name)
+
+// Files and Clean up share the filter, each has its own order
+function drawFilters(chipBox, sortBox, list, order, setOrder) {
+	const chips = KINDS.filter(name => name === 'All' || ofKind(files, name).length).map(name => {
+		const chip = el('button', { className: 'chip' }, name, el('i', { textContent: ofKind(list, name).length }))
+		chip.setAttribute('aria-pressed', name === filter)
+		chip.onclick = () => {
+			filter = name
+			reviewing = false
+			draw()
+		}
+
+		return chip
+	})
+
+	const options = Object.keys(SORTS).map(name => {
+		const option = el('button', { textContent: name })
+		option.setAttribute('aria-pressed', name === order)
+		option.onclick = () => {
+			setOrder(name)
+			draw()
+			sortBox.querySelector('summary').focus()
+		}
+
+		return option
+	})
+
+	chipBox.replaceChildren(...chips)
+	sortBox.replaceChildren(el('details', {}, el('summary', { textContent: order, title: 'Sort' }), el('div', {}, ...options)))
+}
 
 // leaves an unchanged list alone, so a refresh doesn't take focus away from a rename
 function fill(list, nodes) {
@@ -478,6 +512,7 @@ function draw() {
 	$('recent').hidden = tab === 'files' || tab === 'clean' || !files.length
 	$('clean-up').hidden = !loaded || !files.length
 	for (const row of rows.values()) row.updateMeta()
+	if (!ofKind(files, filter).length) filter = 'All'
 
 	if (tab === 'clean') {
 		drawClean()
@@ -489,38 +524,8 @@ function draw() {
 		return
 	}
 
-	const groups = { All: files, Images: [], Videos: [], Other: [] }
-	for (const file of files) groups[kind(file)].push(file)
-	if (!groups[filter].length) filter = 'All'
-
-	const chips = Object.entries(groups)
-		.filter(([name, list]) => name === 'All' || list.length)
-		.map(([name, list]) => {
-			const chip = el('button', { className: 'chip' }, name, el('i', { textContent: list.length }))
-			chip.setAttribute('aria-pressed', name === filter)
-			chip.onclick = () => {
-				filter = name
-				draw()
-			}
-
-			return chip
-		})
-
-	const options = Object.keys(SORTS).map(name => {
-		const option = el('button', { textContent: name })
-		option.setAttribute('aria-pressed', name === sort)
-		option.onclick = () => {
-			sort = name
-			draw()
-			$('sort').querySelector('summary').focus()
-		}
-
-		return option
-	})
-
-	$('chips').replaceChildren(...chips)
-	$('sort').replaceChildren(el('details', {}, el('summary', { textContent: sort, title: 'Sort' }), el('div', {}, ...options)))
-	fill($('files-grid'), filtered().map(card))
+	drawFilters($('chips'), $('sort'), files, sort, name => (sort = name))
+	fill($('files-grid'), ofKind(files, filter).sort(SORTS[sort]).map(card))
 	if (loaded && !files.length) $('files-grid').append(el('li', { className: 'empty', textContent: 'No files yet' }))
 }
 
@@ -546,17 +551,14 @@ for (const button of document.querySelectorAll('[data-tab]')) {
 	}
 }
 
-function closeSort() {
-	const menu = $('sort').querySelector('details[open]')
-	if (menu) menu.open = false
+function closeSort(except) {
+	for (const menu of document.querySelectorAll('.sort details[open]')) if (!menu.contains(except)) menu.open = false
 }
 
-addEventListener('click', e => {
-	if (!$('sort').contains(e.target)) closeSort()
-})
+addEventListener('click', e => closeSort(e.target))
 
 addEventListener('keydown', e => {
-	if (e.key === 'Escape') closeSort()
+	if (e.key === 'Escape') closeSort(null)
 })
 
 $('view-all').onclick = () => {
@@ -566,34 +568,64 @@ $('view-all').onclick = () => {
 
 /* clean up */
 
+// every choice survives a reload, nothing is deleted before the review
 let kept = new Set(JSON.parse(localStorage.getItem(KEPT_KEY) || '[]'))
-const marked = new Set() // files to delete, nothing is deleted before the review
+let marked = new Set(JSON.parse(localStorage.getItem(MARKED_KEY) || '[]'))
+const later = new Set() // files skipped until the next clean up
 let swiped = [] // for undo
+let first = null // the file undo brought back, it goes before the sorted ones
+let cleanSort = 'Oldest'
 let reviewing = false
 let deleting = false
+let sound = false
 
 // a rename changes neither, so a renamed file stays kept
 const keptKey = file => `${file.modified}-${file.size}`
+// a new file under an old name must not be deleted
+const markedKey = file => `${file.name}/${keptKey(file)}`
 const isKept = file => kept.has(keptKey(file))
+const isMarked = file => marked.has(markedKey(file))
 
-function setKept(file, value) {
-	if (value) kept.add(keptKey(file))
-	else kept.delete(keptKey(file))
+function saveChoices() {
 	localStorage.setItem(KEPT_KEY, JSON.stringify([...kept]))
+	localStorage.setItem(MARKED_KEY, JSON.stringify([...marked]))
+}
+
+// without a choice the file goes back to the deck
+function choose(file, choice) {
+	kept.delete(keptKey(file))
+	marked.delete(markedKey(file))
+	later.delete(file)
+
+	if (choice === 'keep') kept.add(keptKey(file))
+	if (choice === 'delete') marked.add(markedKey(file))
+	if (choice === 'later') later.add(file)
+	saveChoices()
 }
 
 function drawClean() {
-	const list = filtered()
-	const queue = list.filter(file => !marked.has(file) && !isKept(file))
-	const doomed = files.filter(file => marked.has(file))
-	const again = list.filter(file => !marked.has(file) && isKept(file))
+	const open = files.filter(file => !isMarked(file) && !isKept(file))
+	const waiting = open.filter(file => !later.has(file))
+	const queue = ofKind(waiting, filter).sort(SORTS[cleanSort])
+	if (queue.includes(first)) queue.unshift(...queue.splice(queue.indexOf(first), 1))
+
+	const skipped = ofKind(open, filter).length - queue.length
+	const doomed = files.filter(isMarked)
+	const again = ofKind(files, filter).filter(file => !isMarked(file) && isKept(file))
 	const review = reviewing || !queue.length
 	swiped = swiped.filter(file => files.includes(file))
 
-	const left = queue.length ? `${queue.length} left` : 'Nothing left'
-	$('clean-title').textContent = doomed.length ? `${left}, ${doomed.length} to delete` : left
-	$('clean-toggle').textContent = review ? 'Keep going' : 'Done'
-	$('clean-toggle').hidden = !queue.length
+	drawFilters($('clean-chips'), $('clean-sort'), waiting, cleanSort, name => (cleanSort = name))
+	$('clean-title').textContent = queue.length ? `${queue.length} left` : 'Nothing left'
+	$('clean-marked').textContent = doomed.length ? `${summary(doomed)} to delete` : 'Nothing to delete yet'
+
+	$('clean-toggle').hidden = !queue.length && !skipped
+	$('clean-toggle').textContent = !review ? 'Done' : queue.length ? 'Keep going' : `Show ${skipped} skipped`
+	$('clean-toggle').onclick = () => {
+		reviewing = !review
+		if (!queue.length) for (const file of ofKind(open, filter)) later.delete(file)
+		draw()
+	}
 
 	$('review').hidden = !review
 	$('delete-marked').hidden = !doomed.length
@@ -601,6 +633,12 @@ function drawClean() {
 	$('delete-marked').textContent = `Delete ${summary(doomed)}`
 	$('forget-kept').hidden = !again.length
 	$('forget-kept').textContent = `Go through ${again.length} kept again`
+	$('forget-kept').onclick = () => {
+		for (const file of again) kept.delete(keptKey(file))
+		saveChoices()
+		reviewing = false
+		draw()
+	}
 
 	$('deck').hidden = review
 	$('swipe-buttons').hidden = review
@@ -628,14 +666,22 @@ function drawDeck(next) {
 		node.classList.toggle('current', i === 0)
 		node.inert = i > 0
 
-		const video = node.querySelector('video')
-		if (video && i === 0) {
-			video.autoplay = true // for a video that has no src yet
-			if (video.src) video.play().catch(() => {})
-		} else if (video) {
-			video.autoplay = false
-			video.pause()
-		}
+		if (i > 0) node.querySelector('video, audio')?.pause()
+		else playCurrent(node)
+	})
+}
+
+function playCurrent(node) {
+	const video = node.querySelector('video')
+	if (!video?.readyState || !video.paused || !node.classList.contains('current')) return
+
+	video.muted = !sound
+	video.play().catch(err => {
+		if (err.name !== 'NotAllowedError' || video.muted) return
+
+		// the browser wants a tap before it plays sound
+		video.muted = true
+		video.play().catch(() => {})
 	})
 }
 
@@ -645,15 +691,14 @@ function describeCard(file) {
 	const name = el('div', { className: 'name' }, el('span', { textContent: file.name }), resolution)
 	const meta = el('div', { className: 'meta', textContent: `${humanSize(file.size)} · ${ago(file.modified)}` })
 
-	return { picture: el('div', { className: 'picture' }, box), info: el('div', { className: 'info' }, name, meta) }
+	return { box, picture: el('div', { className: 'picture' }, box), info: el('div', { className: 'info' }, name, meta) }
 }
 
 function createMarkedCard(file) {
 	const { picture, info } = describeCard(file)
 	const keep = el('button', { className: 'main', ariaLabel: 'Keep ' + file.name }, icon('undo'), 'Keep')
 	keep.onclick = () => {
-		marked.delete(file)
-		setKept(file, true)
+		choose(file, 'keep')
 		draw()
 	}
 
@@ -662,49 +707,106 @@ function createMarkedCard(file) {
 	return el('li', { className: 'card', file }, picture, info)
 }
 
-function createSwipeCard(file) {
-	const { picture, info } = describeCard(file)
-	const stamps = [el('b', { className: 'stamp delete', textContent: 'Delete' }), el('b', { className: 'stamp keep', textContent: 'Keep' })]
-	const node = el('div', { className: 'card swipe', file }, picture, info, ...stamps)
-	let start = null
-	let dragged = false
-	let dx = 0
+const isText = file => /^text\/|[/+](json|xml|javascript|yaml|toml)\b/.test(file.mime)
 
-	const box = picture.firstChild
+async function showText(file, box) {
+	try {
+		const res = await fetch(path(file), { headers: { Range: 'bytes=0-8191' } })
+		const text = res.ok ? await res.text() : ''
+		if (text.trim()) box.replaceChildren(el('pre', { textContent: text }))
+	} catch {
+		// the icon stays
+	}
+}
+
+function soundButton(video) {
+	const button = iconButton('muted', 'Turn sound on', () => {
+		sound = video.muted
+		video.muted = !sound
+	})
+
+	button.classList.add('sound')
+	video.onvolumechange = () => {
+		button.title = button.ariaLabel = video.muted ? 'Turn sound on' : 'Turn sound off'
+		button.replaceChildren(icon(video.muted ? 'muted' : 'sound'))
+	}
+
+	return button
+}
+
+function createSwipeCard(file) {
+	const { box, picture, info } = describeCard(file)
+	const stamps = ['Delete', 'Later', 'Keep'].map(name => el('b', { className: 'stamp ' + name.toLowerCase(), textContent: name }))
+	const node = el('div', { className: 'card swipe', file }, picture, info, ...stamps)
+
 	box.onmouseenter = null
 	box.onmouseleave = null
 	node.ondragstart = e => e.preventDefault()
 
+	const video = box.querySelector('video')
+	if (video) {
+		video.addEventListener('loadedmetadata', () => playCurrent(node))
+		picture.append(soundButton(video))
+	} else if (file.mime.startsWith('audio/')) {
+		const player = el('audio', { controls: true, preload: 'metadata', src: path(file) })
+		player.onpointerdown = e => e.stopPropagation() // seeking is not a swipe
+		picture.append(player)
+	} else if (kind(file) === 'Other' && isText(file)) {
+		showText(file, box)
+	}
+
+	followPointer(node)
+
+	return node
+}
+
+function followPointer(node) {
+	let start = null
+	let dragged = false
+	let x = 0
+	let y = 0
+
+	const distance = () => Math.max(Math.abs(x), -y)
+	const direction = () => (-y > Math.abs(x) ? 'later' : x < 0 ? 'delete' : 'keep')
+
+	function move(toX, toY) {
+		x = toX
+		y = Math.min(toY, 0)
+		node.dataset.choice = direction()
+		node.style.setProperty('--x', x)
+		node.style.setProperty('--y', y)
+		node.style.setProperty('--pull', distance() / 100)
+	}
+
+	function release(e, cancelled) {
+		if (!start || !e.isPrimary) return
+
+		const flick = distance() > 30 && distance() / (e.timeStamp - start.time) > 0.5
+		start = null
+		node.classList.remove('dragging')
+
+		if (dragged && !cancelled && (distance() > 100 || flick)) swipe(direction())
+		else move(0, 0)
+	}
+
 	node.onpointerdown = e => {
 		if (e.button || !e.isPrimary) return
-		start = { x: e.clientX, time: e.timeStamp }
+		start = { x: e.clientX, y: e.clientY, time: e.timeStamp }
 		dragged = false
-		dx = 0
 	}
 
 	node.onpointermove = e => {
 		if (!e.buttons) start = null
 		if (!start || !e.isPrimary) return
 
-		dx = e.clientX - start.x
-		if (!dragged && Math.abs(dx) < 8) return
+		const dx = e.clientX - start.x
+		const dy = e.clientY - start.y
+		if (!dragged && Math.hypot(dx, dy) < 8) return
 
 		dragged = true
 		node.setPointerCapture(e.pointerId)
 		node.classList.add('dragging')
-		node.style.setProperty('--x', dx)
-	}
-
-	function release(e, cancelled) {
-		if (!start || !e.isPrimary) return
-
-		const distance = Math.abs(dx)
-		const flick = distance > 30 && distance / (e.timeStamp - start.time) > 0.5
-		start = null
-		node.classList.remove('dragging')
-
-		if (dragged && !cancelled && (distance > 100 || flick)) swipe(dx > 0)
-		else node.style.setProperty('--x', 0)
+		move(dx, dy)
 	}
 
 	node.onpointerup = e => release(e, false)
@@ -713,26 +815,29 @@ function createSwipeCard(file) {
 	// the end of a drag is not a click on the preview, a key press has no detail
 	const ignoreDrag = e => dragged && e.detail && e.preventDefault()
 	node.addEventListener('click', ignoreDrag, true)
-
-	return node
 }
 
-function swipe(keep) {
+const EXITS = {
+	delete: 'translateX(-120%) rotate(-15deg)',
+	keep: 'translateX(120%) rotate(15deg)',
+	later: 'translateY(-120%)'
+}
+
+function swipe(choice) {
 	const node = $('deck').querySelector('.current')
 	if (!node) return
 
-	const { file } = node
-	if (keep) setKept(file, true)
-	else marked.add(file)
-	swiped.push(file)
+	choose(node.file, choice)
+	swiped.push(node.file)
 
-	const side = keep ? 1 : -1
 	const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 	node.file = null
 	node.inert = true
 	node.classList.replace('current', 'gone')
-	node.style.setProperty('--x', side * 100)
-	node.animate({ transform: `translateX(${side * 120}%) rotate(${side * 15}deg)`, opacity: 0 }, { duration: still ? 0 : 250, easing: 'ease-out' }).onfinish = () => node.remove()
+	node.dataset.choice = choice
+	node.style.setProperty('--pull', 1)
+	node.querySelector('video, audio')?.pause()
+	node.animate({ transform: EXITS[choice], opacity: 0 }, { duration: still ? 0 : 250, easing: 'ease-out' }).onfinish = () => node.remove()
 
 	draw()
 }
@@ -741,8 +846,9 @@ function undo() {
 	const file = swiped.pop()
 	if (!file) return
 
-	marked.delete(file)
-	setKept(file, false)
+	choose(file)
+	first = file
+	if (filter !== 'All' && kind(file) !== filter) filter = 'All'
 	reviewing = false
 	draw()
 }
@@ -750,21 +856,14 @@ function undo() {
 $('clean-up').onclick = () => {
 	// forget the files that are gone
 	kept = new Set(files.map(keptKey).filter(key => kept.has(key)))
+	marked = new Set(files.map(markedKey).filter(key => marked.has(key)))
+	saveChoices()
+
+	later.clear()
 	swiped = []
+	first = null
 	reviewing = false
 	show('clean')
-}
-
-$('clean-toggle').onclick = () => {
-	reviewing = !reviewing
-	draw()
-}
-
-$('forget-kept').onclick = () => {
-	for (const file of filtered()) if (!marked.has(file)) setKept(file, false)
-	swiped = []
-	reviewing = false
-	draw()
 }
 
 $('delete-marked').onclick = async () => {
@@ -775,10 +874,10 @@ $('delete-marked').onclick = async () => {
 	try {
 		await load() // a name may belong to another file by now
 
-		for (const file of files.filter(file => marked.has(file))) {
-			if (!marked.has(file)) continue // kept while the others were being deleted
+		for (const file of files.filter(isMarked)) {
+			if (!isMarked(file)) continue // kept while the others were being deleted
 			await deleteFile(file)
-			marked.delete(file)
+			choose(file)
 			deleted.push(file)
 			draw()
 		}
@@ -793,22 +892,25 @@ $('delete-marked').onclick = async () => {
 	}
 }
 
-$('swipe-delete').onclick = () => swipe(false)
-$('swipe-keep').onclick = () => swipe(true)
+$('swipe-delete').onclick = () => swipe('delete')
+$('swipe-later').onclick = () => swipe('later')
+$('swipe-keep').onclick = () => swipe('keep')
 $('swipe-undo').onclick = undo
 $('review-undo').onclick = undo
 
+const SWIPE_KEYS = { ArrowLeft: 'delete', ArrowUp: 'later', ArrowRight: 'keep' }
+
 addEventListener('keydown', e => {
 	if (tab !== 'clean' || !signedIn() || e.repeat || e.altKey || e.shiftKey) return
+	if (e.target.matches?.('audio')) return // the arrows seek there
 
 	if (e.ctrlKey || e.metaKey) {
 		if (e.code !== 'KeyZ') return
 		e.preventDefault()
 		undo()
-	} else if (e.key === 'ArrowLeft') {
-		swipe(false)
-	} else if (e.key === 'ArrowRight') {
-		swipe(true)
+	} else if (SWIPE_KEYS[e.key] && !$('deck').hidden) {
+		e.preventDefault()
+		swipe(SWIPE_KEYS[e.key])
 	}
 })
 
