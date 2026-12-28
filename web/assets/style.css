@@ -538,12 +538,12 @@ progress::-moz-progress-bar {
 	letter-spacing: -0.01em;
 }
 .head button,
-.bar > button {
+.bar button:not(.sort button) {
 	color: var(--orange);
 	font-weight: 600;
 }
 .head button:hover,
-.bar > button:hover {
+.bar button:not(.sort button):hover {
 	color: var(--orange-hover);
 }
 
@@ -835,6 +835,70 @@ progress::-moz-progress-bar {
 .confirm div {
 	display: flex;
 	gap: 8px;
+}
+
+/* picking files for an album */
+.bar > div:last-child {
+	display: flex;
+	gap: 20px;
+}
+.picking .card {
+	position: relative;
+	cursor: pointer;
+	user-select: none;
+	-webkit-user-select: none;
+}
+.picking .card::before {
+	content: attr(data-pick);
+	position: absolute;
+	top: 8px;
+	left: 8px;
+	z-index: 1;
+	display: grid;
+	place-items: center;
+	min-width: 26px;
+	height: 26px;
+	background: rgb(0 0 0 / 60%);
+	border: 2px solid var(--text);
+	border-radius: 13px;
+	font-size: 13px;
+	font-weight: 700;
+}
+.picking .card[data-pick]::before {
+	background: var(--orange);
+	border-color: var(--orange);
+	color: #000;
+}
+.picking .card[data-pick]::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border: 2px solid var(--orange);
+	border-radius: inherit;
+	pointer-events: none;
+}
+.pick-bar {
+	position: fixed;
+	bottom: 24px;
+	left: 50%;
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 8px 8px 18px;
+	background: var(--raised);
+	border: 1px solid var(--edge);
+	border-radius: var(--r-big);
+	font-weight: 600;
+	white-space: nowrap;
+	transform: translateX(-50%);
+}
+.pick-bar span {
+	margin-right: 12px;
+	font-variant-numeric: tabular-nums;
+}
+#files:has(.picking) {
+	padding-bottom: 60px;
 }
 
 /* album page */

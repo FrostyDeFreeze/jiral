@@ -116,6 +116,12 @@ function kind(file) {
 const path = file => '/' + encodeURIComponent(file.name)
 const shortURL = file => file.url.replace(/^https?:\/\//, '')
 
+// several files behind one link, the server stores nothing for it
+function album(list) {
+	const names = list.map(file => encodeURIComponent(file.name)).join(',')
+	return { url: list[0].url.slice(0, -list[0].name.length) + names, files: list }
+}
+
 let toastTimer
 function toast(text, name = 'check') {
 	$('toast').replaceChildren(icon(name), text)
@@ -127,7 +133,7 @@ function toast(text, name = 'check') {
 async function copyLink(file) {
 	try {
 		await navigator.clipboard.writeText(file.url)
-		toast('Copied ' + shortURL(file))
+		toast(file.files ? `Copied a link to ${summary(file.files)}` : 'Copied ' + shortURL(file))
 	} catch {
 		// browsers refuse when the page lost focus during a long upload
 		toast('Could not copy, press Copy link', 'x')
@@ -365,7 +371,7 @@ function createCard(file, inQueue = false) {
 	const name = el('div', { className: 'name' })
 	const meta = el('div', { className: 'meta', title: new Date(file.modified).toLocaleString() })
 	const actions = el('div', { className: 'actions' })
-	const node = el('li', { className: 'card' }, picture, el('div', { className: 'info' }, name, meta, actions))
+	const node = el('li', { className: 'card', file }, picture, el('div', { className: 'info' }, name, meta, actions))
 	let renaming = false
 
 	node.updateMeta = () => {
@@ -463,6 +469,38 @@ function createRowCard(file) {
 	return node
 }
 
+const albumRows = new Set()
+
+// the row follows renames and deletions, so its link always works
+function createAlbumRow(list) {
+	const keys = list.map(keptKey)
+	const link = el('a', { target: '_blank', rel: 'noopener' })
+	const meta = el('div', { className: 'meta' })
+	const copy = el('button', { className: 'main', ariaLabel: 'Copy album link' }, icon('copy'), el('span', { textContent: 'Copy link' }))
+	const preview = el('div', { className: 'picture' }, el('div', { className: 'thumb' }, el('div', { className: 'none' }, icon('grid'))))
+	const node = el('li', { className: 'card' }, preview, el('div', { className: 'info' }, el('div', { className: 'name' }, link), meta, el('div', { className: 'actions' }, copy)))
+
+	node.update = () => {
+		const left = keys.map(key => files.find(file => keptKey(file) === key)).filter(Boolean)
+		if (left.length < 2) {
+			node.remove()
+			albumRows.delete(node)
+			return
+		}
+
+		const { url } = album(left)
+		link.href = new URL(url).pathname
+		link.textContent = 'Album'
+		meta.textContent = summary(left)
+		copy.onclick = () => copyLink(album(left))
+	}
+
+	albumRows.add(node)
+	node.update()
+
+	return node
+}
+
 // a file keeps its place until Random is picked again, even after a rename
 const places = new Map()
 
@@ -525,6 +563,7 @@ function draw() {
 	$('recent').hidden = tab === 'files' || tab === 'clean' || !files.length
 	$('clean-up').hidden = !loaded || !files.length
 	for (const row of rows.values()) row.updateMeta()
+	for (const row of albumRows) row.update()
 	if (!ofKind(files, filter).length) filter = 'All'
 
 	if (tab === 'clean') {
@@ -539,11 +578,64 @@ function draw() {
 
 	drawFilters($('chips'), $('sort'), files, sort, name => (sort = name))
 	fill($('files-grid'), ofKind(files, filter).sort(SORTS[sort]).map(card))
+	drawPicked()
 	if (loaded && !files.length) $('files-grid').append(el('li', { className: 'empty', textContent: 'No files yet' }))
 }
 
+/* picking files for an album */
+
+let picked = null // in the order of clicks, null when not picking
+
+function drawPicked() {
+	picked = picked && picked.filter(file => files.includes(file))
+	$('pick').hidden = !!picked || !files.length
+	$('pick-bar').hidden = !picked
+	$('files-grid').classList.toggle('picking', !!picked)
+
+	for (const node of $('files-grid').children) {
+		const place = picked ? picked.indexOf(node.file) + 1 : 0
+		if (place) node.dataset.pick = place
+		else delete node.dataset.pick
+	}
+
+	$('pick-count').textContent = picked?.length ? summary(picked) : 'Pick files'
+	$('pick-copy').disabled = !picked?.length
+}
+
+function pick(next) {
+	picked = next
+	drawPicked()
+}
+
+$('pick').onclick = () => pick([])
+$('pick-cancel').onclick = () => pick(null)
+
+$('pick-copy').onclick = () => {
+	copyLink(picked.length > 1 ? album(picked) : picked[0])
+	pick(null)
+}
+
+// while picking, a click anywhere on a card picks it, its links and buttons do nothing
+$('files-grid').addEventListener(
+	'click',
+	e => {
+		const file = picked && e.target.closest('.card')?.file
+		if (!file) return
+
+		e.preventDefault()
+		e.stopPropagation()
+		pick(picked.includes(file) ? picked.filter(other => other !== file) : [...picked, file])
+	},
+	true
+)
+
+addEventListener('keydown', e => {
+	if (e.key === 'Escape' && picked) pick(null)
+})
+
 function show(next) {
 	tab = next
+	picked = null
 	for (const id of ['upload', 'fetch', 'files', 'clean']) $(id).hidden = id !== tab
 	if (tab !== 'clean') $('deck').replaceChildren() // stops the video
 
@@ -946,12 +1038,13 @@ function createRow(list, title) {
 		signal: controller.signal,
 		body,
 		status,
-		done(file, copy) {
+		done(added, copy) {
 			active--
-			files = [file, ...files.filter(other => other.name !== file.name)]
-			node.replaceWith(createRowCard(file))
+			files = [...added, ...files.filter(file => !added.some(other => other.name === file.name))]
+			node.replaceWith(...added.map(createRowCard))
 			draw()
-			if (copy) copyLink(file)
+			if (added.length > 1) finishAlbum(list, added)
+			else if (copy) copyLink(added[0])
 		},
 		fail(err) {
 			active--
@@ -965,15 +1058,21 @@ function createRow(list, title) {
 	}
 }
 
+function finishAlbum(list, added) {
+	$(list).prepend(createAlbumRow(added))
+	copyLink(album(added))
+}
+
 let uploads = Promise.resolve()
 
 // one at a time, so files don't compete for the connection
 function upload(list) {
-	const picked = [...list]
-	if (!picked.length) return
+	const chosen = [...list]
+	if (!chosen.length) return
 	if (tab !== 'upload') show('upload')
+	const added = []
 
-	for (const file of picked) {
+	for (const file of chosen) {
 		const row = createRow('upload-queue', file.name || 'file')
 		const bar = el('progress', { max: 1, value: 0 })
 		if (file.size > maxSize) {
@@ -992,12 +1091,18 @@ function upload(list) {
 					row.status.textContent = part < 1 ? `${Math.floor(part * 100)}% of ${humanSize(file.size)}` : 'Saving'
 				}
 
-				row.done(await send(file, onProgress, row.signal), picked.length === 1)
+				const uploaded = await send(file, onProgress, row.signal)
+				row.done([uploaded], chosen.length === 1)
+				added.push(uploaded)
 			} catch (err) {
 				row.fail(err)
 			}
 		})
 	}
+
+	uploads = uploads.then(() => {
+		if (added.length > 1) finishAlbum('upload-queue', added)
+	})
 }
 
 $('drop').onclick = () => $('picker').click()
@@ -1043,7 +1148,7 @@ $('fetch-form').onsubmit = async e => {
 	try {
 		const file = await api('POST', '/api/fetch', { url }, row.signal)
 		clearInterval(timer)
-		row.done(file, true)
+		row.done(file.files || [file], true)
 	} catch (err) {
 		clearInterval(timer)
 		row.fail(err)
