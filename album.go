@@ -42,6 +42,13 @@ var albumPage = template.Must(template.New("album").Funcs(template.FuncMap{
 	"size":  humanSize,
 	"media": func(f fileInfo) bool { return isMedia(f.MIME) },
 	"ext":   func(f fileInfo) string { return strings.TrimPrefix(path.Ext(f.Name), ".") },
+	"thumb": func(f fileInfo) string {
+		if strings.HasPrefix(f.MIME, "image/svg") { // ffmpeg can't read it
+			return "/" + f.Name
+		}
+
+		return "/api/thumbnail/" + f.Name
+	},
 	"kind": func(f fileInfo) string {
 		kind, _, _ := strings.Cut(f.MIME, "/")
 		if ext := strings.ToLower(path.Ext(f.Name)); ext == ".heic" || ext == ".heif" {
@@ -104,7 +111,7 @@ var albumPage = template.Must(template.New("album").Funcs(template.FuncMap{
 <button class="arrow" id="next" aria-label="Next" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
 <div class="strip" id="strip">
 {{- range .Files}}
-<button aria-label="Show {{.Name}}">{{if media .}}<img src="/api/thumbnail/{{.Name}}" alt="" loading="lazy" draggable="false">{{else}}{{ext .}}{{end}}</button>
+<button aria-label="Show {{.Name}}">{{if media .}}<img src="{{thumb .}}" alt="" loading="lazy" draggable="false">{{else}}{{ext .}}{{end}}</button>
 {{- end}}
 </div>
 </main>
