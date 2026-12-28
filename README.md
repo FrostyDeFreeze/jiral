@@ -2,7 +2,11 @@
 
 A private file host for one person. Uploading needs a token, opening a file only needs the link. There is no database, just a folder with files.
 
-Upload from the web page, ShareX, Chatterino or anything that can send a POST request. Jiral can also download a video or a file from a link with yt-dlp. Links posted in Chatterino get a card with an animated preview.
+Upload from the web page, ShareX, Chatterino or anything that can send a POST request. Jiral can also download videos, photo posts and files from a link with yt-dlp and gallery-dl. Links posted in Chatterino get a card with an animated preview.
+
+Ctrl+V on the page uploads a file, saves text as a `.txt` or downloads what a link points to.
+
+Several files can share one link, an album: `https://files.example.com/Ab3.png,Xy7.mp4`. It opens as a gallery to swipe through, or as a list. The page copies such a link when you upload a few files at once, download a post with several photos or pick files with Select in Files. An album exists only in its link, so a deleted or renamed file just drops out of it.
 
 To clear out old files, press Clean up in Files and swipe: left to delete, right to keep, up to decide later. Nothing is deleted until you confirm the list at the end.
 
@@ -10,7 +14,11 @@ Caddy serves the files and the web page. A small Go service does the rest.
 
 ## Install
 
-Needs Go 1.25+, Caddy, `yt-dlp` and `ffmpeg` (7.1+ for HEIC previews).
+Needs Go 1.25+, Caddy, `yt-dlp` and `ffmpeg` (7.1+ for HEIC previews). For photos from X and TikTok add `gallery-dl`, for Instagram install yt-dlp with `curl-cffi`:
+
+```bash
+pip install -U "yt-dlp[default,curl-cffi]" gallery-dl
+```
 
 ```bash
 git clone https://github.com/FrostyDeFreeze/jiral
@@ -47,7 +55,7 @@ Both example files expect the project in `/root/projects/jiral`, so change the p
 | Request                         | What it does                                      |
 | ------------------------------- | ------------------------------------------------- |
 | `POST /api/upload`              | Uploads the multipart field `file`                |
-| `POST /api/fetch`               | Downloads `{"url": "..."}` with yt-dlp            |
+| `POST /api/fetch`               | Downloads what `{"url": "..."}` links to          |
 | `GET /api/files`                | Lists all files, newest first                     |
 | `POST /api/rename/{name}`       | Renames to `{"name": "new"}`, keeps the extension |
 | `DELETE /api/delete/{name}`     | Deletes a file                                    |
@@ -71,6 +79,8 @@ curl -H "Authorization: Bearer $TOKEN" -F file=@cat.png https://files.example.co
 	"modified": 1764590000000
 }
 ```
+
+A post with several files comes back as an album: the same fields for the album link, plus `files` with each file. Deleting an album deletes its files.
 
 Errors look like `{"error": "..."}`. After a rename the old link and the old `deleteUrl` stop working.
 
