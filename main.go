@@ -101,7 +101,7 @@ func loadConfig(path string) (config, error) {
 	return cfg, nil
 }
 
-// Caddy serves the files; Go sees /api/* and Chatterino/FFZ requests for /{name}
+// Caddy serves the files; Go sees /api/*, albums and Chatterino/FFZ requests for /{name}
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/upload", s.auth(s.handleUpload))

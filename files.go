@@ -79,10 +79,23 @@ func (s *server) exists(name string) bool {
 	return err == nil && fi.Mode().IsRegular()
 }
 
+// existing splits an album name like "a.png,b.mp4" and leaves out the files that are gone
+func (s *server) existing(name string) []string {
+	var names []string
+	for part := range strings.SplitSeq(name, ",") {
+		if s.exists(part) && !slices.Contains(names, part) {
+			names = append(names, part)
+		}
+	}
+
+	return names
+}
+
 // handleDeleteLink is a GET so Chatterino and ShareX can open it in a browser
 func (s *server) handleDeleteLink(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if !s.exists(name) {
+	names := s.existing(name)
+	if len(names) == 0 {
 		fail(w, http.StatusNotFound, "not found", nil)
 		return
 	}
@@ -92,25 +105,29 @@ func (s *server) handleDeleteLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.remove(name, "link"); err != nil {
-		fail(w, http.StatusInternalServerError, "delete failed", err)
-		return
+	for _, name := range names {
+		if err := s.remove(name, "link"); err != nil {
+			fail(w, http.StatusInternalServerError, "delete failed", err)
+			return
+		}
 	}
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprintf(w, "Deleted %s\n", name)
+	fmt.Fprintf(w, "Deleted %s\n", strings.Join(names, ", "))
 }
 
 func (s *server) handleAPIDelete(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	if !s.exists(name) {
+	names := s.existing(r.PathValue("name"))
+	if len(names) == 0 {
 		fail(w, http.StatusNotFound, "not found", nil)
 		return
 	}
 
-	if err := s.remove(name, "api"); err != nil {
-		fail(w, http.StatusInternalServerError, "delete failed", err)
-		return
+	for _, name := range names {
+		if err := s.remove(name, "api"); err != nil {
+			fail(w, http.StatusInternalServerError, "delete failed", err)
+			return
+		}
 	}
 
 	w.WriteHeader(http.StatusNoContent)

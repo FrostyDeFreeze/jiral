@@ -16,6 +16,13 @@ files.example.com {
 		reverse_proxy 127.0.0.1:7000
 	}
 
+	# Go: a page with several files, /a.png,b.mp4
+	@album path *,*
+	handle @album {
+		header Cache-Control no-cache
+		reverse_proxy 127.0.0.1:7000
+	}
+
 	# Go: link card for Chatterino and FFZ instead of the file
 	@og {
 		header_regexp User-Agent ^chatterino-api-cache/|FFZBot/
