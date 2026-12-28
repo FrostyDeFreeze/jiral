@@ -958,6 +958,9 @@ progress::-moz-progress-bar {
 	width: calc(100% - 28px);
 	margin: 14px 14px 0;
 }
+.sound img {
+	padding-top: 14px;
+}
 .album figcaption {
 	display: flex;
 	align-items: center;
@@ -1046,6 +1049,21 @@ body:has(.gallery) {
 }
 .gallery .stage audio {
 	width: min(560px, 100%);
+}
+.gallery .sound {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 20px;
+}
+.gallery .sound > * {
+	position: static;
+	margin: 0;
+}
+.gallery .sound img {
+	min-height: 0;
+	padding: 0;
 }
 .gallery .plain svg {
 	width: 88px;

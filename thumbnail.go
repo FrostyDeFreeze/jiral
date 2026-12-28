@@ -55,13 +55,23 @@ func isMedia(ct string) bool {
 	return strings.HasPrefix(ct, "image/") || strings.HasPrefix(ct, "video/")
 }
 
+func isAudio(ct string) bool {
+	return strings.HasPrefix(ct, "audio/")
+}
+
+// hasCover tells whether a song has a picture inside, ffmpeg sees it as a video stream
+func (s *server) hasCover(ctx context.Context, src string) bool {
+	var m meta
+	return s.probe(ctx, src, &m) == nil && m.width > 0
+}
+
 // handleCard answers Chatterino/FFZ, the only user agents Caddy proxies here for one file: an og: card,
 // or with ?raw an image itself for another site's og:image. Chatterino API fetches link
 // info and thumbnails with identical requests, so only the URL can tell them apart
 func (s *server) handleCard(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 	if strings.Contains(name, ",") {
-		s.handleAlbum(w, name)
+		s.handleAlbum(w, r, name)
 		return
 	}
 
@@ -89,14 +99,19 @@ func (s *server) handleCard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	m := meta{mime: ct, size: fi.Size()}
-	if isMedia(ct) || strings.HasPrefix(ct, "audio/") {
+	if isMedia(ct) || isAudio(ct) {
 		if err := s.probe(r.Context(), src, &m); err != nil {
 			slog.Error("ffprobe failed", "name", name, "err", err)
 		}
 	}
 
+	cover := isAudio(ct) && m.width > 0
+	if cover {
+		m.width, m.height = 0, 0 // the size of the cover says nothing about the song
+	}
+
 	card := struct{ Name, Description, Image string }{Name: name, Description: description(m)}
-	if isMedia(ct) {
+	if isMedia(ct) || cover {
 		card.Image = s.thumbnailURL(name)
 	}
 
@@ -116,7 +131,7 @@ func (s *server) handleThumbnail(w http.ResponseWriter, r *http.Request) {
 
 	src := filepath.Join(s.files, name)
 	ct := contentType(src)
-	if !isMedia(ct) {
+	if !isMedia(ct) && !(isAudio(ct) && s.hasCover(r.Context(), src)) {
 		fail(w, http.StatusNotFound, "not found", nil)
 		return
 	}

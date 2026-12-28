@@ -60,7 +60,7 @@ Both example files expect the project in `/root/projects/jiral`, so change the p
 | `POST /api/rename/{name}`       | Renames to `{"name": "new"}`, keeps the extension |
 | `DELETE /api/delete/{name}`     | Deletes a file                                    |
 | `GET /api/delete/{name}/{code}` | Deletes a file by its `deleteUrl`, no token       |
-| `GET /api/thumbnail/{name}`     | WebP preview of an image or video, no token       |
+| `GET /api/thumbnail/{name}`     | WebP preview or the cover of a song, no token     |
 
 Send the token in a header:
 

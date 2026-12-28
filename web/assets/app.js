@@ -334,6 +334,15 @@ function thumb(file, onSize = () => {}) {
 		box.append(video, length, seek)
 	} else {
 		noPreview()
+
+		// the note stays when a song has no cover
+		if (file.mime.startsWith('audio/')) {
+			const cover = el('img', { alt: '', draggable: false, onerror: () => cover.remove() })
+			cover.onload = () => box.replaceChildren(cover)
+			cover.dataset.src = '/api/thumbnail' + path(file)
+			lazy.observe(cover)
+			box.append(cover)
+		}
 	}
 
 	return box

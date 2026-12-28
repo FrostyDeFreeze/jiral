@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"path/filepath"
 	"strings"
 )
 
@@ -40,7 +41,7 @@ func (s *server) album(files []fileInfo) album {
 // Icons are from Lucide, ISC license, https://lucide.dev
 var albumPage = template.Must(template.New("album").Funcs(template.FuncMap{
 	"size":  humanSize,
-	"media": func(f fileInfo) bool { return isMedia(f.MIME) },
+	"media": func(f fileInfo) bool { return isMedia(f.MIME) || isAudio(f.MIME) },
 	"ext":   func(f fileInfo) string { return strings.TrimPrefix(path.Ext(f.Name), ".") },
 	"thumb": func(f fileInfo) string {
 		if strings.HasPrefix(f.MIME, "image/svg") { // ffmpeg can't read it
@@ -95,7 +96,7 @@ var albumPage = template.Must(template.New("album").Funcs(template.FuncMap{
 {{- else if eq $kind "video"}}
 <div class="stage"><video src="/{{.Name}}#t=0.1" controls playsinline preload="metadata"></video></div>
 {{- else if eq $kind "audio"}}
-<div class="stage"><audio src="/{{.Name}}" controls preload="metadata"></audio></div>
+<div class="stage sound"><img src="/api/thumbnail/{{.Name}}" alt="" loading="lazy" draggable="false" onerror="this.remove()"><audio src="/{{.Name}}" controls preload="metadata"></audio></div>
 {{- else}}
 <a class="stage plain" href="/{{.Name}}" target="_blank" rel="noopener" aria-label="Open {{.Name}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg></a>
 {{- end}}
@@ -111,7 +112,7 @@ var albumPage = template.Must(template.New("album").Funcs(template.FuncMap{
 <button class="arrow" id="next" aria-label="Next" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
 <div class="strip" id="strip">
 {{- range .Files}}
-<button aria-label="Show {{.Name}}">{{if media .}}<img src="{{thumb .}}" alt="" loading="lazy" draggable="false">{{else}}{{ext .}}{{end}}</button>
+<button aria-label="Show {{.Name}}">{{if media .}}<img src="{{thumb .}}" alt="{{ext .}}" loading="lazy" draggable="false" onerror="this.replaceWith(this.alt)">{{else}}{{ext .}}{{end}}</button>
 {{- end}}
 </div>
 </main>
@@ -120,7 +121,7 @@ var albumPage = template.Must(template.New("album").Funcs(template.FuncMap{
 `))
 
 // handleAlbum shows the files of a link like /a.png,b.mp4, without those that are gone
-func (s *server) handleAlbum(w http.ResponseWriter, name string) {
+func (s *server) handleAlbum(w http.ResponseWriter, r *http.Request, name string) {
 	var files []fileInfo
 	for _, name := range s.existing(name) {
 		if f, err := s.describe(name); err == nil {
@@ -144,6 +145,13 @@ func (s *server) handleAlbum(w http.ResponseWriter, name string) {
 	page.Image = page.ThumbnailURL
 	if chatterinoImages[files[0].MIME] {
 		page.Image = files[0].URL + "?raw" // the picture itself, a preview only where it has to be small
+	}
+
+	// nothing but songs, so the first cover will do
+	for _, f := range files {
+		if page.Image == "" && isAudio(f.MIME) && s.hasCover(r.Context(), filepath.Join(s.files, f.Name)) {
+			page.Image = f.ThumbnailURL
+		}
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
