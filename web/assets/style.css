@@ -970,6 +970,9 @@ progress::-moz-progress-bar {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+.album .meta {
+	flex: none;
+}
 .album-name:hover {
 	color: var(--orange);
 }

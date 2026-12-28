@@ -12,6 +12,21 @@ let jumping = false // on the way to a slide, the ones in between don't count
 
 const inGallery = () => $('album').classList.contains('gallery')
 
+for (const item of items) {
+	const media = item.querySelector('.stage img, video')
+	if (!media) continue
+
+	const show = () => {
+		const width = media.naturalWidth || media.videoWidth
+		// an SVG has no pixels of its own, and a HEIC preview is smaller than the photo
+		if (!width || /\.svg$|^\/api\//.test(new URL(media.currentSrc).pathname)) return
+		item.querySelector('.meta').append(` · ${width}x${media.naturalHeight || media.videoHeight}`)
+	}
+
+	if (media.complete || media.readyState) show()
+	else media.addEventListener(media.tagName === 'IMG' ? 'load' : 'loadedmetadata', show, { once: true })
+}
+
 function select(next) {
 	index = next
 	$('count').textContent = inGallery() ? `${index + 1} / ${items.length}` : total
