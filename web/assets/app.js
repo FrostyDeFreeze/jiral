@@ -585,6 +585,7 @@ function draw() {
 /* picking files for an album */
 
 let picked = null // in the order of clicks, null when not picking
+let asking = false // the bar asks whether to delete
 
 function drawPicked() {
 	picked = picked && picked.filter(file => files.includes(file))
@@ -598,21 +599,61 @@ function drawPicked() {
 		else delete node.dataset.pick
 	}
 
-	$('pick-count').textContent = picked?.length ? summary(picked) : 'Pick files'
-	$('pick-copy').disabled = !picked?.length
+	if (!picked?.length) asking = false
+	$('pick-count').textContent = !picked?.length ? 'Pick files' : asking ? `Delete ${summary(picked)}?` : summary(picked)
+	$('pick-copy').hidden = asking
+	$('pick-copy').disabled = $('pick-delete').disabled = !picked?.length || deleting
+	$('pick-cancel').disabled = deleting
+	$('pick-delete').classList.toggle('gray', !asking)
 }
 
 function pick(next) {
+	if (deleting) return
 	picked = next
+	asking = false
 	drawPicked()
 }
 
 $('pick').onclick = () => pick([])
-$('pick-cancel').onclick = () => pick(null)
+$('pick-cancel').onclick = () => pick(asking ? picked : null)
 
 $('pick-copy').onclick = () => {
 	copyLink(picked.length > 1 ? album(picked) : picked[0])
 	pick(null)
+}
+
+$('pick-delete').onclick = async e => {
+	if (!asking) {
+		asking = true
+		drawPicked()
+		return
+	}
+
+	if (e.detail > 1) return // a double click must not confirm
+
+	const chosen = picked
+	const deleted = []
+	deleting = true
+	drawPicked()
+
+	try {
+		await load() // a name may belong to another file by now
+
+		for (const file of chosen.filter(file => files.includes(file))) {
+			await deleteFile(file)
+			deleted.push(file)
+			draw()
+		}
+
+		toast('Deleted ' + summary(deleted))
+		picked = null
+	} catch (err) {
+		toast(err.message, 'x')
+	} finally {
+		deleting = false
+		asking = false
+		draw()
+	}
 }
 
 // while picking, a click anywhere on a card picks it, its links and buttons do nothing
@@ -630,7 +671,7 @@ $('files-grid').addEventListener(
 )
 
 addEventListener('keydown', e => {
-	if (e.key === 'Escape' && picked) pick(null)
+	if (e.key === 'Escape' && picked) pick(asking ? picked : null)
 })
 
 function show(next) {

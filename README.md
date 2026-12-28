@@ -6,7 +6,7 @@ Upload from the web page, ShareX, Chatterino or anything that can send a POST re
 
 Ctrl+V on the page uploads a file, saves text as a `.txt` or downloads what a link points to.
 
-Several files can share one link, an album: `https://files.example.com/Ab3.png,Xy7.mp4`. It opens as a gallery to swipe through, or as a list. The page copies such a link when you upload a few files at once, download a post with several photos or pick files with Select in Files. An album exists only in its link, so a deleted or renamed file just drops out of it.
+Several files can share one link, an album: `https://files.example.com/Ab3.png,Xy7.mp4`. It opens as a gallery to swipe through, or as a list. The page copies such a link when you upload a few files at once, download a post with several photos or pick files with Select in Files. Select can also delete the picked files. An album exists only in its link, so a deleted or renamed file just drops out of it.
 
 To clear out old files, press Clean up in Files and swipe: left to delete, right to keep, up to decide later. Nothing is deleted until you confirm the list at the end.
 

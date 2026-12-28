@@ -1362,6 +1362,25 @@ body:has(.gallery) {
 	main {
 		padding-top: 16px;
 	}
+	.pick-bar {
+		right: 8px;
+		bottom: 16px;
+		left: 8px;
+		gap: 4px;
+		padding-left: 14px;
+		line-height: 1.25;
+		transform: none;
+	}
+	.pick-bar span {
+		flex: 1;
+		margin-right: 4px;
+		white-space: normal;
+		text-wrap: balance;
+	}
+	.pick-bar .btn {
+		height: 40px;
+		padding: 0 12px;
+	}
 	.gallery {
 		--header: 56px;
 		padding-top: 0;
