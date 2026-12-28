@@ -1114,9 +1114,24 @@ $('picker').onchange = () => {
 const signedIn = () => !$('app').hidden
 
 addEventListener('paste', e => {
-	if (!signedIn() || !e.clipboardData.files.length) return
+	if (!signedIn()) return
+
+	if (e.clipboardData.files.length) {
+		e.preventDefault()
+		upload(e.clipboardData.files)
+		return
+	}
+
+	const text = e.clipboardData.getData('text/plain')
+	if (!text.trim() || e.target.matches?.('input')) return
+
 	e.preventDefault()
-	upload(e.clipboardData.files)
+	if (/^https?:\/\/\S+$/i.test(text.trim())) {
+		show('fetch')
+		fetchLink(text.trim())
+	} else {
+		upload([new File([text], 'paste.txt', { type: 'text/plain' })])
+	}
 })
 
 addEventListener('dragover', e => {
@@ -1134,11 +1149,13 @@ addEventListener('drop', e => {
 	if (signedIn()) upload(e.dataTransfer.files)
 })
 
-$('fetch-form').onsubmit = async e => {
+$('fetch-form').onsubmit = e => {
 	e.preventDefault()
-	const url = $('link').value.trim()
+	fetchLink($('link').value.trim())
 	$('link').value = ''
+}
 
+async function fetchLink(url) {
 	const row = createRow('fetch-queue', url.replace(/^https?:\/\/(www\.)?/, ''))
 	const started = Date.now()
 	const tick = () => (row.status.textContent = `Downloading, ${Math.round((Date.now() - started) / 1000)} s`)
